@@ -136,7 +136,8 @@ class SQLiteStore:
                 )
                 db.execute("ROLLBACK TO readiness_check")
                 db.execute("RELEASE readiness_check")
-                return db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+                result = db.execute("PRAGMA quick_check").fetchone()
+                return bool(result is not None and result[0] == "ok")
         except sqlite3.Error:
             return False
 

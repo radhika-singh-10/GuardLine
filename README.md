@@ -32,6 +32,40 @@ curl http://127.0.0.1:8000/v1/chat/completions \
   -d '{"model":"wardline","messages":[{"role":"user","content":"Hello"}],"max_tokens":128}'
 ```
 
+## Architecture and AI assets
+
+Wardline uses **3 inference pools** and **10 model artifacts** (3 base models and 7 LoRA adapters). It has **5 agents** (the orchestrator agent and 4 tool agents), **2 guard roles**, and **1 offline judge**. LuminusRAG is an external retrieval service, not a Wardline model asset.
+
+| Pool | Model-backed roles and adapters | Artifacts |
+| --- | --- | ---: |
+| `guard-e2b` | Gemma 3n E2B base + E2B safety LoRA | 2 |
+| `main-e4b` | Gemma 3n E4B base + orchestrator, coder, analyst, writer, search, and E4B safety LoRAs | 7 |
+| `judge` | Llama 3.2 1B Instruct base | 1 |
+| **Total** | **5 agents + 2 guards + 1 judge** | **10** |
+
+```mermaid
+flowchart LR
+    Client[OpenAI-compatible client] --> API[FastAPI]
+    API --> GW[Gateway<br/>auth · input guard · budgets]
+    GW --> ORCH[Orchestrator agent<br/>plan · select tools · synthesize answer]
+    ORCH -->|plan JSON · orchestrator LoRA| E4B[E4B llama.cpp pool<br/>shared base + role LoRA]
+    ORCH --> CODE[Code draft agent<br/>coder LoRA]
+    ORCH --> ANALYZE[Requirements agent<br/>analyst LoRA]
+    ORCH --> WRITE[Writing agent<br/>writer LoRA]
+    ORCH --> SEARCH[Search agent<br/>search LoRA · query rewrite]
+    CODE -->|structured result| GW
+    ANALYZE -->|structured result| GW
+    WRITE -->|draft result| GW
+    SEARCH -->|query| RAG[LuminusRAG<br/>external retrieval]
+    RAG -->|answer · citations · confidence| GW
+    GW -->|tool-output guard| ORCH
+    GW --> E2B[E2B guard pool<br/>Gemma 3n E2B + safety LoRA]
+    GW -->|fallback / confirmation| E4B
+    GW --> DB[(SQLite<br/>budgets · run events)]
+    TRACE[Captured JSONL traces] --> EVAL[Deterministic eval scorer]
+    EVAL -->|optional offline rubric judge| JUDGE[Judge pool<br/>Llama 3.2 1B]
+```
+
 
 ## Safety and current boundaries
 
@@ -45,6 +79,8 @@ curl http://127.0.0.1:8000/v1/chat/completions \
 ## Design reference
 
 The updated production brief is at [docs/reference/Wardline_Design_Doc.docx](docs/reference/Wardline_Design_Doc.docx) (also preserved by its source filename, `Wardline_Design_Doc-2.docx`); the original is archived in `docs/reference/archive/`.
+
+See [docs/design.md](docs/design.md) for design notes and [docs/model-access.md](docs/model-access.md) for pinned Hugging Face adapter downloads and GGUF conversion instructions.
 
 ## Production readiness
 

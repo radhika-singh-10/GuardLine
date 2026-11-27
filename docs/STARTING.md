@@ -2,6 +2,8 @@
 
 This guide starts Wardline's gateway and multi-agent workflow on macOS. It assumes you already have converted model files and a llama.cpp build with the backend you want to use. Model weights and adapters are not included in this repository.
 
+For the configured AI asset inventory and service communication diagram, see [docs/design.md](design.md). To fetch and convert the published E2B/E4B safety adapters, follow [docs/model-access.md](model-access.md).
+
 ## 1. Prepare llama.cpp and model files
 
 Install `uv` and build or install `llama-server` from a pinned llama.cpp revision. On Apple Silicon, use a build with Metal support. Keep the server native on macOS when you want GPU offload. Verify the binary is available:

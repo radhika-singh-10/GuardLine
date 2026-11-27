@@ -21,6 +21,21 @@ Wardline follows the design's one-way dependency rule: framework-independent val
 
 Phase 0 hardware measurements still determine the E2B/E4B threshold, pool threads, quantization, and latency gates; those values require model artifacts and the target Mac. Async guard opinions, review queue, telemetry export, alert delivery, and production release gates remain follow-up work.
 
+## AI assets and communication
+
+Wardline's configured runtime has three inference pools and ten model artifacts: three base models plus seven LoRA adapters. It has **five agents** (the orchestrator agent plus four tool agents), **two guard roles**, and **one offline judge**. That is eight model-backed roles total. LuminusRAG is an external retrieval service, not one of Wardline's model assets.
+
+| Pool / asset | Model-backed roles and adapters | Count |
+| --- | --- | ---: |
+| `guard-e2b` | Gemma 3n E2B base + E2B safety LoRA | 2 artifacts |
+| `main-e4b` | Gemma 3n E4B base + orchestrator, coder, analyst, writer, search, and E4B safety LoRAs | 7 artifacts |
+| `judge` | Llama 3.2 1B Instruct base | 1 artifact |
+| **Total** | **3 serving pools; 5 agents + 2 guards + 1 judge; 10 model artifacts** | **10 artifacts** |
+
+The two published safety PEFT adapters are available from Hugging Face and map to Wardline's E2B and E4B guard roles. Wardline needs them converted to GGUF before llama.cpp can load them; [docs/model-access.md](model-access.md) gives the pinned download and conversion steps. The remaining five E4B agent adapters are deployment artifacts referenced by `configs/pools.yaml` and must also be supplied by the operator.
+
+The architecture diagram and AI asset inventory are in the [README](../README.md#architecture-and-ai-assets).
+
 
 ## Updated production design
 

@@ -22,7 +22,7 @@ pools:
     eval_report: "OFFLINE_JUDGE_MODEL"
 adapters:
   guard-e2b:
-    source_revision: "REPLACE_WITH_HF_COMMIT"
+    source_revision: "9376facbf9b46ff967a4f54790893eeff19c0ad4"
     path: "/absolute/path/to/e2b-guard.gguf"
     sha256: "REPLACE_WITH_SHA256"
   orchestrator:
@@ -46,6 +46,6 @@ adapters:
     path: "/absolute/path/to/search.gguf"
     sha256: "REPLACE_WITH_SHA256"
   guard-e4b:
-    source_revision: "REPLACE_WITH_HF_COMMIT"
+    source_revision: "fb59de6b1048e9c7c95e90ee5dafb7844712a58e"
     path: "/absolute/path/to/e4b-guard.gguf"
     sha256: "REPLACE_WITH_SHA256"
