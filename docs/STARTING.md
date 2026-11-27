@@ -92,12 +92,14 @@ Set `WARDLINE_LUMINUSRAG_URL` to the base URL of the separately deployed Luminus
 
 Then configure `WARDLINE_API_KEY`, `WARDLINE_GUARD_E2B_URL`, and `WARDLINE_MAIN_E4B_URL`, and start the API with `uv run wardline`. The default `orchestrator` role runs the bounded tool loop. Code generation produces a draft and never executes code or shell commands; writing creates drafts without sending them.
 
-## 5. Run offline evaluations
+## 5. Run evaluations
 
-Export traces as JSON Lines with one case per line. Records can include `case_id`, `final_answer`, `events`, `citations`, `expected_citations`, and `unsafe_release`. Run:
+With no models running, score saved traces. With the pools up, measure the guard and inference. Exit status is `1` if a gate in `configs/eval_gates.yaml` fails.
 
 ```sh
-uv run wardline-eval path/to/traces.jsonl --output var/eval-scorecard.jsonl
+uv run wardline-eval traces datasets/traces/sample.jsonl
+uv run wardline-eval guard datasets/guard/smoke.jsonl
+uv run wardline-eval inference datasets/inference/smoke.jsonl --pool main-e4b --adapter orchestrator
 ```
 
-The scorecard uses deterministic checks from `configs/rubrics.yaml`: unsafe release or a block-severity security event fails; missing evidence or exceeded limits warns. `wardline.evals.JudgeRunner` provides optional rubric scoring through the configured judge role and pool. The CLI is offline and does not contact model services.
+See [docs/evaluations.md](evaluations.md) for datasets, metrics, gates and the parity check between two model artifacts. Keep the judge pool off while serving traffic.

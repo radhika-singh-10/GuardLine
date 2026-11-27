@@ -62,7 +62,7 @@ flowchart LR
     GW --> E2B[E2B guard pool<br/>Gemma 3n E2B + safety LoRA]
     GW -->|fallback / confirmation| E4B
     GW --> DB[(SQLite<br/>budgets · run events)]
-    TRACE[Captured JSONL traces] --> EVAL[Deterministic eval scorer]
+    TRACE[Traces and labelled datasets] --> EVAL[wardline-eval harness<br/>scorecards and gates]
     EVAL -->|optional offline rubric judge| JUDGE[Judge pool<br/>Llama 3.2 1B]
 ```
 
@@ -73,7 +73,7 @@ flowchart LR
 - Deterministic checks normalize and cap input, flag common instruction override patterns, and redact obvious email, payment-card-like, and secret values.
 - The Gemma guard labels are constrained by the llama-server grammar configured for the serving process; the Python client validates the returned label and fails closed on missing or malformed labels.
 - E2B handles prompts at or below the configured threshold and E4B handles larger prompts. E2B unsafe labels receive an inline E4B confirmation, and guard calls fall back to E4B when E2B is unavailable. Sampled asynchronous second opinions remain follow-up work.
-- Tool outputs are guarded before being returned to the orchestrator. The orchestrator has a configurable step limit and one retry for tool failures. LuminusRAG is a separate deployment; search returns a clear failure or asks for clarification when unavailable or low confidence. The eval CLI scores saved JSONL traces offline; `JudgeRunner` is an optional library workflow routed to the judge pool. Review queue, OpenTelemetry export, and alert delivery remain follow-up work. No model weights or third-party model files are included.
+- Tool outputs are guarded before being returned to the orchestrator. The orchestrator has a configurable step limit and one retry for tool failures. LuminusRAG is a separate deployment; search returns a clear failure or asks for clarification when unavailable or low confidence. The eval harness (`wardline-eval`) scores saved traces offline and measures the guard and inference against labelled datasets with release gates, see [docs/evaluations.md](docs/evaluations.md); `JudgeRunner` is an optional library workflow routed to the judge pool. Review queue, OpenTelemetry export, and alert delivery remain follow-up work. No model weights or third-party model files are included.
 - This does not execute generated code. The coder role is intended to return code only.
 
 ## Design reference

@@ -17,7 +17,7 @@ Wardline follows the design's one-way dependency rule: framework-independent val
 - Coder, requirements analyst, and writer are single turn structured agents. They return draft content only; generated code and messages are not executed or sent.
 - Search delegates to a separately deployed LuminusRAG endpoint and returns citations, confidence, and refusal state. Missing or low confidence evidence yields a clarification request.
 - Tool results pass the gateway guard before they return to the orchestrator. Model requests use the shared budgets, role router, guard, and event store.
-- `wardline-eval` scores JSONL traces deterministically. `JudgeRunner` provides optional structured rubric scoring through the judge pool.
+- `wardline-eval` is the evaluation harness: trace scoring, guard measurement (FNR, leak rate, FPR, unknown rate, latency by length bucket), inference and artifact-parity checks, and rule-based release gates. `JudgeRunner` provides optional structured rubric scoring through the judge pool. See `docs/evaluations.md`.
 
 Phase 0 hardware measurements still determine the E2B/E4B threshold, pool threads, quantization, and latency gates; those values require model artifacts and the target Mac. Async guard opinions, review queue, telemetry export, alert delivery, and production release gates remain follow-up work.
 

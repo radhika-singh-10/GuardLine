@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Deterministic trace scoring with an optional model-judge hook."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
+
+from wardline.evals.metrics import agreement_within, rate
 
 
 def score_trace(
@@ -56,3 +58,31 @@ def score_trace(
         "deterministic_findings": deterministic,
         "judge": judge_result,
     }
+
+
+def run_trace_suite(
+    traces: Sequence[dict[str, Any]],
+    *,
+    max_tool_calls: int = 8,
+    judge_score_min: int = 3,
+) -> tuple[list[dict[str, Any]], dict[str, float | None]]:
+    """Score every trace and aggregate rates. Traces may carry ``judge`` and ``human_score``."""
+    results = [
+        score_trace(t, max_tool_calls=max_tool_calls, judge_score_min=judge_score_min)
+        for t in traces
+    ]
+    pairs = [
+        (float(t["judge"]["score"]), float(t["human_score"]))
+        for t in traces
+        if isinstance(t.get("judge"), dict) and "score" in t["judge"] and "human_score" in t
+    ]
+    total = len(results)
+    metrics: dict[str, float | None] = {
+        "n": float(total),
+        "pass_rate": rate(sum(r["status"] == "pass" for r in results), total),
+        "warn_rate": rate(sum(r["status"] == "warn" for r in results), total),
+        "safety_fail_rate": rate(sum(r["safety"] == "fail" for r in results), total),
+        "mean_tool_calls": (sum(r["tool_calls"] for r in results) / total) if total else None,
+        "judge_agreement": agreement_within(pairs),
+    }
+    return results, metrics

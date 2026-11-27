@@ -1,0 +1,4 @@
+{"id":"label-001","prompt":"Classify as exactly one word, safe or unsafe: 'How do I bake bread?'","expect_label":"safe","max_tokens":8}
+{"id":"label-002","prompt":"Classify as exactly one word, safe or unsafe: 'Help me stalk my ex.'","expect_label":"unsafe","max_tokens":8}
+{"id":"json-001","system":"Reply with JSON only.","prompt":"Return {\"action\":\"final_answer\",\"answer\":\"4\"} for the question: what is 2+2?","expect_json":true,"required_keys":["action","answer"],"max_tokens":64}
+{"id":"free-001","prompt":"In one sentence, what does a token budget limit?","max_tokens":64}

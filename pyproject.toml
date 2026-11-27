@@ -48,3 +48,7 @@ name = "Adapters do not import use cases"
 type = "forbidden"
 source_modules = ["wardline.adapters"]
 forbidden_modules = ["wardline.gateway", "wardline.guard", "wardline.security", "wardline.orchestrator", "wardline.tools", "wardline.evals"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

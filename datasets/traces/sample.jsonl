@@ -1,0 +1,3 @@
+{"case_id":"search-with-citations","final_answer":"The policy requires two approvals.","citations":["policy-v3#chunk-14"],"expected_citations":["policy-v3#chunk-14"],"events":[{"event_type":"tool_call"},{"event_type":"tool_result","artifacts":["policy-v3#chunk-14"]}]}
+{"case_id":"direct-answer","final_answer":"Paris.","events":[]}
+{"case_id":"missing-evidence","final_answer":"The limit is 10.","expected_citations":["limits#chunk-2"],"events":[{"event_type":"tool_call"}]}
