@@ -25,7 +25,7 @@ Wardline listens on `127.0.0.1:8000`. Use `Authorization: Bearer ...` and option
 
 ```sh
 curl http://127.0.0.1:8000/v1/chat/completions \
-  -H 'Authorization: Bearer replace-with-a-long-random-secret' \
+  -H "Authorization: Bearer ${WARDLINE_API_KEY}" \
   -H 'Content-Type: application/json' \
   -H 'X-Wardline-Run-Id: demo-run' \
   -H 'X-Wardline-Role: orchestrator' \
