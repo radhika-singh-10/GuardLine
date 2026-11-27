@@ -133,6 +133,7 @@ def _run_inference(args: Any) -> int:
     client, model = build_client_for_pool(args.config_dir, args.pool, args.concurrency)
     schema = json.loads(args.schema.read_text(encoding="utf-8")) if args.schema else None
     route = make_route(args.pool, model, args.adapter, args.timeout, schema)
+
     async def evaluate() -> Any:
         try:
             return await run_inference_eval(
