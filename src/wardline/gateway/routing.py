@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Role-to-pool routing and per-call caps."""
 
+from typing import Any
+
 from wardline.core.errors import WardlineError
 from wardline.core.models import Route
 
@@ -18,7 +20,13 @@ class RoleRouter:
     def __init__(self, models: dict[str, str]) -> None:
         self._models = models
 
-    def route(self, role: str, requested_tokens: int, run_remaining: int) -> Route:
+    def route(
+        self,
+        role: str,
+        requested_tokens: int,
+        run_remaining: int,
+        json_schema: dict[str, Any] | None = None,
+    ) -> Route:
         if role == "guard":
             return Route(
                 "guard-e2b",
@@ -36,4 +44,5 @@ class RoleRouter:
             adapter or None,
             max(1, min(requested_tokens, cap, run_remaining)),
             timeout,
+            json_schema,
         )

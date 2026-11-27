@@ -19,6 +19,12 @@ class Action(StrEnum):
     FLAG = "flag"
 
 
+class ToolStatus(StrEnum):
+    OK = "ok"
+    NEEDS_INPUT = "needs_input"
+    FAILED = "failed"
+
+
 @dataclass(frozen=True, slots=True)
 class Verdict:
     label: VerdictLabel
@@ -50,6 +56,7 @@ class Route:
     adapter: str | None
     max_tokens: int
     timeout_seconds: float
+    json_schema: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,3 +74,31 @@ class RunContext:
     risk_tier: str = "low"
     strict_mode: bool = False
     metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class ToolRequest:
+    name: str
+    arguments: dict[str, Any]
+    task: str
+    context: str
+    constraints: dict[str, Any]
+    token_budget: int
+    run_context: RunContext
+
+
+@dataclass(frozen=True, slots=True)
+class ToolResponse:
+    status: ToolStatus
+    output: dict[str, Any]
+    confidence: float = 1.0
+    artifacts: tuple[str, ...] = ()
+    usage: Usage = Usage(0, 0, 0)
+
+
+@dataclass(frozen=True, slots=True)
+class OrchestrationResult:
+    content: str
+    model: str
+    usage: dict[str, int]
+    stop_reason: str

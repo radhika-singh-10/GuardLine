@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+max_steps: 8
+max_tool_retries: 1
+search_min_confidence: 0.45

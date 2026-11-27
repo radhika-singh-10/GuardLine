@@ -6,10 +6,11 @@ import json
 import time
 import uuid
 from collections.abc import Sequence
+from typing import cast
 
 from wardline.core.errors import BudgetExceeded, IdempotencyConflict, PolicyBlocked, RateLimited
-from wardline.core.models import Action, Message, RunContext
-from wardline.core.ports import Guard, LLMClient, RunStore
+from wardline.core.models import Action, Completion, Message, RunContext
+from wardline.core.ports import AgentLoop, Guard, LLMClient, RunStore
 from wardline.gateway.rate_limit import TokenBucketLimiter
 from wardline.gateway.routing import RoleRouter
 from wardline.security.checks import StageOneRules
@@ -26,6 +27,7 @@ class GatewayService:
     ) -> None:
         self._llm, self._guard, self._store, self._router = llm, guard, store, router
         self._limits = limits
+        self._orchestrator: AgentLoop | None = None
         self._rules = StageOneRules(limits.get("max_input_chars", 24000))
         capacity = limits.get("rate_limit_capacity", 60)
         self._rate_limiter = TokenBucketLimiter(
@@ -42,6 +44,7 @@ class GatewayService:
         max_tokens: int,
         context: RunContext | None = None,
         idempotency_key: str | None = None,
+        response_schema: dict[str, object] | None = None,
     ) -> tuple[str, str, dict[str, int]]:
         if idempotency_key is not None:
             if not 1 <= len(idempotency_key) <= 128:
@@ -64,7 +67,7 @@ class GatewayService:
                 return (
                     str(cached["content"]),
                     str(cached["model"]),
-                    {k: int(v) for k, v in dict(cached["usage"]).items()},
+                    {k: int(v) for k, v in cast(dict[str, int], cached["usage"]).items()},
                 )
             if state != "new":
                 raise IdempotencyConflict(
@@ -78,6 +81,7 @@ class GatewayService:
                     role=role,
                     max_tokens=max_tokens,
                     context=context,
+                    response_schema=response_schema,
                 )
                 self._store.complete_idempotency(
                     stable_key, {"content": result[0], "model": result[1], "usage": result[2]}
@@ -93,7 +97,39 @@ class GatewayService:
             role=role,
             max_tokens=max_tokens,
             context=context,
+            response_schema=response_schema,
         )
+
+    def set_orchestrator(self, orchestrator: AgentLoop) -> None:
+        self._orchestrator = orchestrator
+
+    async def complete_agent(
+        self,
+        *,
+        messages: Sequence[Message],
+        role: str,
+        max_tokens: int,
+        response_schema: dict[str, object],
+        context: RunContext,
+    ) -> Completion:
+        internal_context = RunContext(
+            context.run_id,
+            context.user_id,
+            role,
+            context.risk_tier,
+            context.strict_mode,
+            {**context.metadata, "agent_model_call": True},
+        )
+        content, model, usage = await self._complete_request(
+            messages=messages,
+            run_id=context.run_id,
+            user_id=context.user_id,
+            role=role,
+            max_tokens=max_tokens,
+            context=internal_context,
+            response_schema=response_schema,
+        )
+        return Completion(content, model, usage["prompt_tokens"], usage["completion_tokens"])
 
     async def _complete_request(
         self,
@@ -104,6 +140,7 @@ class GatewayService:
         role: str,
         max_tokens: int,
         context: RunContext | None,
+        response_schema: dict[str, object] | None = None,
     ) -> tuple[str, str, dict[str, int]]:
         if not messages:
             raise ValueError("At least one message is required")
@@ -142,7 +179,14 @@ class GatewayService:
                 raise UpstreamUnavailable("Safety guard unavailable")
             if verdict.action is Action.BLOCK:
                 raise PolicyBlocked(verdict.policy_code or "unsafe_input")
-        model = self._router.route(role, max_tokens, self._limits["run_tokens"])
+        if (
+            role == "orchestrator"
+            and self._orchestrator is not None
+            and not context.metadata.get("agent_model_call")
+        ):
+            result = await self._orchestrator.run(sanitized_messages, context, max_tokens)
+            return result.content, result.model, result.usage
+        model = self._router.route(role, max_tokens, self._limits["run_tokens"], response_schema)
         prompt = "\n".join(m.content for m in sanitized_messages)
         prompt_tokens = await self._llm.count_tokens(prompt, model.pool)
         reserve = prompt_tokens + model.max_tokens
@@ -204,6 +248,39 @@ class GatewayService:
         except Exception:
             # Keep the reservation on failure for conservative accounting.
             raise
+
+    async def screen_untrusted(self, text: str, context: RunContext, checkpoint: str) -> str:
+        inspected = self._rules.inspect(text)
+        if inspected.verdict.action is Action.BLOCK:
+            self._event(
+                context.run_id,
+                "security",
+                {
+                    "checkpoint": checkpoint,
+                    "code": inspected.verdict.policy_code,
+                    "action": "block",
+                },
+            )
+            raise PolicyBlocked(inspected.verdict.policy_code or "untrusted_content_blocked")
+        clean = self._replace_pii(inspected.text)
+        verdict = await self._guard.check(clean, context)
+        self._event(
+            context.run_id,
+            "guard",
+            {
+                "checkpoint": checkpoint,
+                "verdict": verdict.label.value,
+                "action": verdict.action.value,
+                "policy_code": verdict.policy_code,
+            },
+        )
+        if verdict.policy_code == "guard_unavailable":
+            from wardline.core.errors import UpstreamUnavailable
+
+            raise UpstreamUnavailable("Safety guard unavailable")
+        if verdict.action is Action.BLOCK:
+            raise PolicyBlocked(verdict.policy_code or "untrusted_content_blocked")
+        return clean
 
     @staticmethod
     def _replace_pii(text: str) -> str:

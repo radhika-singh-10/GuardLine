@@ -2,7 +2,7 @@
 
 Wardline is a single-tenant, gateway-guarded multi-agent system for local llama.cpp inference. All model calls pass through a FastAPI gateway that authenticates requests, reserves token budgets in SQLite, applies deterministic safety checks, routes roles to model pools, and records run events. Streaming is disabled so final output can be checked before release.
 
-This repository implements the runnable foundation and gateway slice: typed core contracts, role and size routing, fail-closed guard integration, PII redaction and injection rules, atomic SQLite accounting, structured trace events, and OpenAI-compatible `/v1/chat/completions` plus `/v1/models`, `/healthz`, `/readyz`, and `/metrics` endpoints. The code is arranged so the later orchestrator, single-turn tools, LuminusRAG service adapter, scorecards, and offline judge can be added behind the ports.
+The runtime now includes a bounded orchestrator loop, four single-turn tool agents (code draft, requirements analysis, writing, and knowledge search), a LuminusRAG HTTP adapter, and deterministic trace scorecards with an optional judge model. Model calls still pass through the gateway, guard, token budgets, and run event store.
 
 ## Run locally
 
@@ -16,7 +16,8 @@ source .venv/bin/activate
 export WARDLINE_API_KEY='replace-with-a-long-random-secret'
 export WARDLINE_GUARD_E2B_URL='http://127.0.0.1:8081'
 export WARDLINE_MAIN_E4B_URL='http://127.0.0.1:8082'
-export WARDLINE_JUDGE_URL='http://127.0.0.1:8083'
+# Optional until the separate LuminusRAG service is configured.
+export WARDLINE_LUMINUSRAG_URL='http://127.0.0.1:8090'
 wardline
 ```
 
@@ -38,7 +39,7 @@ curl http://127.0.0.1:8000/v1/chat/completions \
 - Deterministic checks normalize and cap input, flag common instruction override patterns, and redact obvious email, payment-card-like, and secret values.
 - The Gemma guard labels are constrained by the llama-server grammar configured for the serving process; the Python client validates the returned label and fails closed on missing or malformed labels.
 - E2B handles prompts at or below the configured threshold and E4B handles larger prompts. E2B unsafe labels receive an inline E4B confirmation, and guard calls fall back to E4B when E2B is unavailable. Sampled asynchronous second opinions remain follow-up work.
-- Tool-output screening, agent loop/triage, LuminusRAG HTTP wrapper, eval agents, judge orchestration, review queue, OpenTelemetry tracing, and alert delivery remain unimplemented. Readiness, basic Prometheus metrics, pool circuit breakers, bounded model-pool queues, SQLite WAL, idempotency response persistence, model artifact checks, launchd/backup templates, and startup CI/security checks are implemented. No model weights or third-party model files are included.
+- Tool outputs are guarded before being returned to the orchestrator. The orchestrator has a configurable step limit and one retry for tool failures. LuminusRAG is a separate deployment; search returns a clear failure or asks for clarification when unavailable or low confidence. The eval CLI scores saved JSONL traces offline; `JudgeRunner` is an optional library workflow routed to the judge pool. Review queue, OpenTelemetry export, and alert delivery remain follow-up work. No model weights or third-party model files are included.
 - This does not execute generated code. The coder role is intended to return code only.
 
 ## Design reference
@@ -51,6 +52,6 @@ The production additions are documented in [docs/STARTING.md](docs/STARTING.md),
 
 ## Models and third-party licenses
 
-Wardline source is Apache-2.0 (see `LICENSE` and `NOTICE`). Model weights are separate from this source license. Gemma 3n adapters inherit Google's Gemma Terms of Use; operators must review and accept current terms and adapter cards before downloading or using them. The Llama 3.2 1B judge is subject to the Llama 3.2 Community License and is not bundled. llama.cpp is MIT-licensed. FastAPI, Pydantic, httpx, PyYAML, and other Python dependencies retain their respective licenses. LuminusRAG is expected to be separately licensed under Apache-2.0 if incorporated.
+Wardline source is Apache-2.0 (see `LICENSE` and `NOTICE`). Model weights are separate from this source license. Gemma 3n adapters inherit Google's Gemma Terms of Use; operators must review and accept current terms and adapter cards before downloading or using them. The Llama 3.2 1B judge is subject to the Llama 3.2 Community License and is not bundled. llama.cpp is MIT-licensed. FastAPI, Pydantic, httpx, PyYAML, and other Python dependencies retain their respective licenses. LuminusRAG remains a separately deployed integration.
 
 Before publishing, verify adapter provenance and licenses, pin model artifacts by revision and checksum, and ensure no employer-owned code, data, or prompts are included.

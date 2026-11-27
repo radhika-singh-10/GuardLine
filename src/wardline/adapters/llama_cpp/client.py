@@ -79,6 +79,7 @@ class LlamaCppClient:
                     "messages": [{"role": m.role, "content": m.content} for m in messages],
                     "max_tokens": route.max_tokens,
                     "temperature": 0,
+                    **self._response_schema(route),
                     **self._lora_parameter(route),
                     **(
                         {"grammar": 'root ::= "safe" | "unsafe" | "unknown"'}
@@ -109,6 +110,12 @@ class LlamaCppClient:
             raise UpstreamUnavailable("llama-server request failed") from exc
         finally:
             await self._release_pool(route.pool, semaphore)
+
+    @staticmethod
+    def _response_schema(route: Route) -> dict[str, Any]:
+        if route.json_schema is None:
+            return {}
+        return {"response_format": {"type": "json_schema", "schema": route.json_schema}}
 
     def _lora_parameter(self, route: Route) -> dict[str, list[dict[str, int | float]]]:
         if route.adapter is None:

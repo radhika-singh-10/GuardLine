@@ -6,16 +6,18 @@ import hmac
 import os
 import secrets
 import shutil
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 from uuid import uuid4
 
 import yaml
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from wardline.adapters.llama_cpp.client import LlamaCppClient
+from wardline.adapters.luminusrag import LuminusRAGClient
 from wardline.adapters.model_manifest import verify_model_manifest
 from wardline.adapters.sqlite.store import SQLiteStore
 from wardline.core.errors import (
@@ -29,10 +31,14 @@ from wardline.core.errors import (
     WardlineError,
 )
 from wardline.core.models import Message, RunContext
+from wardline.core.ports import Tool
 from wardline.gateway.routing import RoleRouter
 from wardline.gateway.service import GatewayService
 from wardline.guard.model_guard import ModelGuard
 from wardline.guard.size_router import GuardSizeRouter
+from wardline.orchestrator.loop import Orchestrator
+from wardline.tools.agents import SearchAgent, StructuredAgent, ToolRegistry
+from wardline.tools.schemas import CodeResult, RequirementsResult, WritingResult
 
 
 class ChatMessage(BaseModel):
@@ -71,6 +77,51 @@ def create_app() -> FastAPI:
         float(guard_config.get("timeout_seconds", 0.5)),
     )
     service = GatewayService(llm, guard, store, router, budgets)
+    rag = LuminusRAGClient(os.environ.get("WARDLINE_LUMINUSRAG_URL", ""))
+    tools_config = _load_yaml(os.path.join(root, "tools.yaml")).get("tools", {})
+    tool_agents: dict[str, Tool] = {
+        "code": StructuredAgent(
+            service,
+            "coder",
+            CodeResult,
+            "Produce code as a draft only. Never claim it was executed. Follow stated constraints.",
+        ),
+        "analyze_requirements": StructuredAgent(
+            service,
+            "analyst",
+            RequirementsResult,
+            "Extract requirements, assumptions and unresolved questions. "
+            "Be explicit about ambiguity.",
+        ),
+        "write": StructuredAgent(
+            service,
+            "writer",
+            WritingResult,
+            "Write the requested draft. Do not send messages or perform external actions.",
+        ),
+        "search": SearchAgent(service, rag),
+    }
+    registry = ToolRegistry(
+        tool_agents,
+        {
+            name: {
+                "description": str(config.get("description", "")),
+                "token_cap": int(config.get("token_cap", 1024)),
+            }
+            for name, config in tools_config.items()
+        },
+    )
+    orchestrator_config = _load_yaml(os.path.join(root, "orchestrator.yaml"))
+    service.set_orchestrator(
+        Orchestrator(
+            service,
+            registry,
+            service,
+            store,
+            max_steps=int(orchestrator_config.get("max_steps", 8)),
+            max_retries=int(orchestrator_config.get("max_tool_retries", 1)),
+        )
+    )
     api_key = os.environ.pop("WARDLINE_API_KEY", "")
     if not api_key:
         raise RuntimeError("WARDLINE_API_KEY must be configured before Wardline starts")
@@ -89,12 +140,18 @@ def create_app() -> FastAPI:
         pools_ready = {pool: await llm.pool_health(pool) for pool in ("guard-e2b", "main-e4b")}
         database_ready = store.check_ready()
         ready = disk_free >= 2 * 1024**3 and database_ready and all(pools_ready.values())
-        return ready, {"pools": pools_ready, "sqlite": database_ready, "disk_free_bytes": disk_free}
+        return ready, {
+            "pools": pools_ready,
+            "sqlite": database_ready,
+            "disk_free_bytes": disk_free,
+            "luminusrag_configured": bool(os.environ.get("WARDLINE_LUMINUSRAG_URL")),
+        }
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI):
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
         await llm.close()
+        await rag.close()
 
     app = FastAPI(title="Wardline Gateway", version="0.1.0", lifespan=lifespan)
     app.state.gateway = service
@@ -104,7 +161,7 @@ def create_app() -> FastAPI:
     metric_statuses: dict[int, int] = {}
 
     @app.middleware("http")
-    async def measure_requests(request: Request, call_next: Any):
+    async def measure_requests(request: Request, call_next: Any) -> Response:
         nonlocal metric_requests, metric_seconds
         import time
 
@@ -164,7 +221,7 @@ def create_app() -> FastAPI:
     ) -> dict[str, Any]:
         if not (authorization or "").startswith("Bearer "):
             raise HTTPException(status_code=401, detail={"code": "unauthorized"})
-        supplied_key = authorization.removeprefix("Bearer ").encode()
+        supplied_key = (authorization or "").removeprefix("Bearer ").encode()
         supplied_hash = hashlib.sha256(auth_salt + supplied_key).digest()
         if not hmac.compare_digest(supplied_hash, expected_key_hash):
             raise HTTPException(status_code=401, detail={"code": "unauthorized"})

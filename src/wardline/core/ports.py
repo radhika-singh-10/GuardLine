@@ -1,10 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Ports implemented by external adapters."""
+"""Ports implemented by external adapters and use-case compositions."""
 
 from collections.abc import Sequence
-from typing import Protocol
+from typing import Any, Protocol
 
-from wardline.core.models import Completion, Message, Route, RunContext, Verdict
+from wardline.core.models import (
+    Completion,
+    Message,
+    OrchestrationResult,
+    Route,
+    RunContext,
+    ToolRequest,
+    ToolResponse,
+    Verdict,
+)
 
 
 class LLMClient(Protocol):
@@ -14,6 +23,50 @@ class LLMClient(Protocol):
 
 class Guard(Protocol):
     async def check(self, text: str, context: RunContext) -> Verdict: ...
+
+
+class Tool(Protocol):
+    async def run(self, request: ToolRequest) -> ToolResponse: ...
+
+
+class AgentModel(Protocol):
+    async def complete_agent(
+        self,
+        *,
+        messages: Sequence[Message],
+        role: str,
+        max_tokens: int,
+        response_schema: dict[str, Any],
+        context: RunContext,
+    ) -> Completion: ...
+
+
+class ToolInvoker(Protocol):
+    async def invoke(
+        self, name: str, arguments: dict[str, Any], context: RunContext
+    ) -> ToolResponse: ...
+    def descriptions(self) -> list[dict[str, Any]]: ...
+
+
+class ContentScreener(Protocol):
+    async def screen_untrusted(self, text: str, context: RunContext, checkpoint: str) -> str: ...
+
+
+class RagSearcher(Protocol):
+    async def search(
+        self,
+        query: str,
+        *,
+        filters: dict[str, str] | None = None,
+        top_k: int = 5,
+        mode: str = "hybrid",
+    ) -> Any: ...
+
+
+class AgentLoop(Protocol):
+    async def run(
+        self, messages: Sequence[Message], context: RunContext, max_tokens: int
+    ) -> OrchestrationResult: ...
 
 
 class BudgetStore(Protocol):

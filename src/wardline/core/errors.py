@@ -36,3 +36,11 @@ class StorageUnavailable(WardlineError):
 
 class PoolSaturated(WardlineError):
     """A pool has no free slot and its bounded queue is full."""
+
+
+class ToolExecutionError(WardlineError):
+    """A single-turn tool failed or returned an invalid contract."""
+
+
+class OrchestrationError(WardlineError):
+    """The orchestrator emitted an invalid or unserviceable step."""

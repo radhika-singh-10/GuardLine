@@ -1,6 +1,6 @@
 # Starting Wardline locally
 
-This guide starts Wardline's current gateway slice on macOS. It assumes you already have converted model files and a llama.cpp build with the backend you want to use. Model weights and adapters are not included in this repository.
+This guide starts Wardline's gateway and multi-agent workflow on macOS. It assumes you already have converted model files and a llama.cpp build with the backend you want to use. Model weights and adapters are not included in this repository.
 
 ## 1. Prepare llama.cpp and model files
 
@@ -83,3 +83,19 @@ Check each pool before starting Wardline:
 curl -fsS http://127.0.0.1:8081/health
 curl -fsS http://127.0.0.1:8082/health
 ```
+
+## 4. Start Wardline and connect LuminusRAG
+
+Set `WARDLINE_LUMINUSRAG_URL` to the base URL of the separately deployed LuminusRAG service. Wardline posts `{query, filters, top_k, mode}` to `/search` and expects `{answer, citations, confidence, refused, used_web_fallback}`. Each citation has `chunk_id`, `source`, and `score`. Search is the only tool that requires LuminusRAG; other tools remain available if it is down.
+
+Then configure `WARDLINE_API_KEY`, `WARDLINE_GUARD_E2B_URL`, and `WARDLINE_MAIN_E4B_URL`, and start the API with `uv run wardline`. The default `orchestrator` role runs the bounded tool loop. Code generation produces a draft and never executes code or shell commands; writing creates drafts without sending them.
+
+## 5. Run offline evaluations
+
+Export traces as JSON Lines with one case per line. Records can include `case_id`, `final_answer`, `events`, `citations`, `expected_citations`, and `unsafe_release`. Run:
+
+```sh
+uv run wardline-eval path/to/traces.jsonl --output var/eval-scorecard.jsonl
+```
+
+The scorecard uses deterministic checks from `configs/rubrics.yaml`: unsafe release or a block-severity security event fails; missing evidence or exceeded limits warns. `wardline.evals.JudgeRunner` provides optional rubric scoring through the configured judge role and pool. The CLI is offline and does not contact model services.
