@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Environment variables point to native llama-server instances. No weights are bundled.
+servers:
+  guard-e2b: WARDLINE_GUARD_E2B_URL
+  main-e4b: WARDLINE_MAIN_E4B_URL
+  judge: WARDLINE_JUDGE_URL
+models:
+  guard-e2b: guard-e2b
+  main-e4b: main-e4b
+  judge: llama-3.2-1b-instruct
+
+# IDs must match the order passed to llama-server --lora for each pool.
+lora_ids:
+  guard-e2b:
+    guard-e2b: 0
+  main-e4b:
+    orchestrator: 0
+    coder: 1
+    analyst: 2
+    writer: 3
+    search: 4
+    guard-e4b: 5

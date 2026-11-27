@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# Complete every path and SHA-256 before starting Wardline.
+llama_cpp_commit: "REPLACE_WITH_TESTED_COMMIT"
+pools:
+  guard-e2b:
+    path: "/absolute/path/to/gemma-3n-e2b-base.gguf"
+    sha256: "REPLACE_WITH_SHA256"
+    source_revision: "REPLACE_WITH_HF_COMMIT"
+    quantization: "Q8_0"
+    eval_report: "REPLACE_WITH_REPORT_ID"
+  main-e4b:
+    path: "/absolute/path/to/gemma-3n-e4b-base.gguf"
+    sha256: "REPLACE_WITH_SHA256"
+    source_revision: "REPLACE_WITH_HF_COMMIT"
+    quantization: "Q4_K_M"
+    eval_report: "REPLACE_WITH_REPORT_ID"
+  judge:
+    path: "/absolute/path/to/llama-3.2-1b-instruct.gguf"
+    sha256: "REPLACE_WITH_SHA256"
+    source_revision: "REPLACE_WITH_HF_COMMIT"
+    quantization: "Q4_K_M"
+    eval_report: "OFFLINE_JUDGE_MODEL"
+adapters:
+  guard-e2b:
+    source_revision: "REPLACE_WITH_HF_COMMIT"
+    path: "/absolute/path/to/e2b-guard.gguf"
+    sha256: "REPLACE_WITH_SHA256"
+  orchestrator:
+    source_revision: "REPLACE_WITH_HF_COMMIT"
+    path: "/absolute/path/to/orchestrator.gguf"
+    sha256: "REPLACE_WITH_SHA256"
+  coder:
+    source_revision: "REPLACE_WITH_HF_COMMIT"
+    path: "/absolute/path/to/coder.gguf"
+    sha256: "REPLACE_WITH_SHA256"
+  analyst:
+    source_revision: "REPLACE_WITH_HF_COMMIT"
+    path: "/absolute/path/to/analyst.gguf"
+    sha256: "REPLACE_WITH_SHA256"
+  writer:
+    source_revision: "REPLACE_WITH_HF_COMMIT"
+    path: "/absolute/path/to/writer.gguf"
+    sha256: "REPLACE_WITH_SHA256"
+  search:
+    source_revision: "REPLACE_WITH_HF_COMMIT"
+    path: "/absolute/path/to/search.gguf"
+    sha256: "REPLACE_WITH_SHA256"
+  guard-e4b:
+    source_revision: "REPLACE_WITH_HF_COMMIT"
+    path: "/absolute/path/to/e4b-guard.gguf"
+    sha256: "REPLACE_WITH_SHA256"

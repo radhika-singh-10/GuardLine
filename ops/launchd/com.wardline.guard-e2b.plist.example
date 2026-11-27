@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.wardline.guard-e2b</string>
+  <key>ProgramArguments</key><array><string>/REPLACE_WITH_PROJECT_ROOT/ops/run-llama-pool.sh</string><string>--model</string><string>/absolute/path/to/gemma-3n-e2b-base.gguf</string><string>--alias</string><string>guard-e2b</string><string>--lora</string><string>/absolute/path/to/e2b-guard.gguf</string><string>--host</string><string>127.0.0.1</string><string>--port</string><string>8081</string><string>--parallel</string><string>1</string></array>
+  <key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>/Users/Shared/wardline/var/log/guard-e2b.out.log</string>
+  <key>StandardErrorPath</key><string>/Users/Shared/wardline/var/log/guard-e2b.err.log</string>
+</dict></plist>

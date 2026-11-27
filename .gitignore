@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local Wardline secrets and runtime data
+.env
+.env.*
+!.env.example
+var/

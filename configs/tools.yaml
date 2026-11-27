@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Tool contracts are enabled in the orchestrator phase; v1 gateway only serves model roles.
+tools:
+  code:
+    adapter: coder
+    token_cap: 2048
+    timeout_seconds: 60
+  analyze_requirements:
+    adapter: analyst
+    token_cap: 1536
+    timeout_seconds: 45
+  write:
+    adapter: writer
+    token_cap: 2048
+    timeout_seconds: 60
+  search:
+    adapter: search
+    token_cap: 1024
+    timeout_seconds: 45

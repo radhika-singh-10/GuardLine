@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+request_tokens: 4096
+run_tokens: 16000
+day_tokens: 250000
+max_input_chars: 24000
+rate_limit_capacity: 60
+rate_limit_refill_per_second: 1.0
+pool_slots: 1
+pool_queue_depth: 4

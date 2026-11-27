@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.wardline.judge</string>
+  <key>ProgramArguments</key><array><string>/REPLACE_WITH_PROJECT_ROOT/ops/run-llama-pool.sh</string><string>--model</string><string>/absolute/path/to/llama-3.2-1b-instruct.gguf</string><string>--alias</string><string>llama-3.2-1b-instruct</string><string>--host</string><string>127.0.0.1</string><string>--port</string><string>8083</string><string>--parallel</string><string>1</string></array>
+  <key>RunAtLoad</key><false/><key>KeepAlive</key><false/>
+  <key>StandardOutPath</key><string>/Users/Shared/wardline/var/log/judge.out.log</string>
+  <key>StandardErrorPath</key><string>/Users/Shared/wardline/var/log/judge.err.log</string>
+</dict></plist>
