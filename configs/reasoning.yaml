@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Reasoning stays internal. Native model thinking remains disabled.
+roles:
+  guard-e2b: {mode: none, max_tokens: 8}
+  guard-e4b: {mode: none, max_tokens: 8}
+  orchestrator: {mode: field, field: reason, max_chars: 500, before_action: true}
+  coder: {mode: field, field: approach, max_tokens: 300, before: code}
+  analyst: {mode: explicit_assumptions, field: assumptions}
+  writer: {mode: none, max_tokens: 0}
+  search: {mode: none, max_tokens: 0}
+  judge: {mode: field, field: rationale, max_tokens: 200, before_scores: true}

@@ -13,9 +13,18 @@ from wardline.core.models import Completion, Message, Route
 
 
 class LlamaCppClient:
-    def __init__(self, base_urls: dict[str, str], lora_ids: dict[str, dict[str, int]]) -> None:
+    def __init__(
+        self,
+        base_urls: dict[str, str],
+        lora_ids: dict[str, dict[str, int]],
+        *,
+        cache_prompt: bool = True,
+        cache_prompt_with_lora: bool = False,
+    ) -> None:
         self._base_urls = base_urls
         self._lora_ids = lora_ids
+        self._cache_prompt = cache_prompt
+        self._cache_prompt_with_lora = cache_prompt_with_lora
         self._failures: dict[str, int] = {}
         self._open_until: dict[str, float] = {}
         self._slots: dict[str, asyncio.Semaphore] = {}
@@ -79,6 +88,11 @@ class LlamaCppClient:
                     "messages": [{"role": m.role, "content": m.content} for m in messages],
                     "max_tokens": route.max_tokens,
                     "temperature": 0,
+                    "cache_prompt": (
+                        route.cache_prompt
+                        and self._cache_prompt
+                        and (route.adapter is None or self._cache_prompt_with_lora)
+                    ),
                     **self._response_schema(route),
                     **self._lora_parameter(route),
                     **(
@@ -94,12 +108,14 @@ class LlamaCppClient:
             payload: dict[str, Any] = response.json()
             choice = payload["choices"][0]
             usage = payload.get("usage", {})
+            timings = payload.get("timings", {})
             return Completion(
                 content=str(choice["message"]["content"]),
                 model=str(payload.get("model", route.model)),
                 prompt_tokens=int(usage.get("prompt_tokens", 0)),
                 completion_tokens=int(usage.get("completion_tokens", 0)),
                 finish_reason=str(choice.get("finish_reason", "stop")),
+                cache_n=int(timings.get("cache_n", 0)) if isinstance(timings, dict) else 0,
             )
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code >= 500:

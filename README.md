@@ -4,6 +4,8 @@ Wardline is a single-tenant, gateway-guarded multi-agent system for local llama.
 
 The runtime now includes a bounded orchestrator loop, four single-turn tool agents (code draft, requirements analysis, writing, and knowledge search), a LuminusRAG HTTP adapter, and deterministic trace scorecards with an optional judge model. Model calls still pass through the gateway, guard, token budgets, and run event store.
 
+Per-role private reasoning limits and bounded cache behavior are described in [docs/reasoning-and-caching.md](docs/reasoning-and-caching.md).
+
 ## Run locally
 
 Follow [docs/STARTING.md](docs/STARTING.md) for the complete macOS setup: model files and llama-server pools, adapter ordering, Python environment, API configuration, a smoke-test request, restart behavior, and troubleshooting. Model weights and LoRA files are not included. The repository includes a safe-to-copy variable template at `.env.example`; the API does not automatically load it. Complete `models.lock.yaml` with approved artifact hashes before startup; Wardline verifies it on launch.
@@ -74,7 +76,7 @@ flowchart LR
 - The Gemma guard labels are constrained by the llama-server grammar configured for the serving process; the Python client validates the returned label and fails closed on missing or malformed labels.
 - E2B handles prompts at or below the configured threshold and E4B handles larger prompts. E2B unsafe labels receive an inline E4B confirmation, and guard calls fall back to E4B when E2B is unavailable. Sampled asynchronous second opinions remain follow-up work.
 - Tool outputs are guarded before being returned to the orchestrator. The orchestrator has a configurable step limit and one retry for tool failures. LuminusRAG is a separate deployment; search returns a clear failure or asks for clarification when unavailable or low confidence. The eval harness (`wardline-eval`) scores saved traces offline and measures the guard and inference against labelled datasets with release gates, see [docs/evaluations.md](docs/evaluations.md); `JudgeRunner` is an optional library workflow routed to the judge pool. Review queue, OpenTelemetry export, and alert delivery remain follow-up work. No model weights or third-party model files are included.
-- This does not execute generated code. The coder role is intended to return code only.
+- This does not execute generated code. The coder's private approach is excluded from tool results; only the structured code deliverable reaches the orchestrator.
 
 ## Design reference
 

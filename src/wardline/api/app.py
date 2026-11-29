@@ -3,6 +3,7 @@
 
 import hashlib
 import hmac
+import json
 import os
 import secrets
 import shutil
@@ -14,12 +15,13 @@ from uuid import uuid4
 import yaml
 from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from wardline.adapters.llama_cpp.client import LlamaCppClient
 from wardline.adapters.luminusrag import LuminusRAGClient
 from wardline.adapters.model_manifest import verify_model_manifest
 from wardline.adapters.sqlite.store import SQLiteStore
+from wardline.cache import TTLCache
 from wardline.core.errors import (
     BudgetExceeded,
     IdempotencyConflict,
@@ -32,6 +34,7 @@ from wardline.core.errors import (
 )
 from wardline.core.models import Message, RunContext
 from wardline.core.ports import Tool
+from wardline.evals.judge import JudgeRunner
 from wardline.gateway.routing import RoleRouter
 from wardline.gateway.service import GatewayService
 from wardline.guard.model_guard import ModelGuard
@@ -53,6 +56,61 @@ class ChatRequest(BaseModel):
     stream: bool = False
 
 
+class CacheSettings(BaseModel):
+    enabled: bool = True
+    max_entries: int = Field(default=2048, ge=1, le=100_000)
+    guard_ttl_seconds: int = Field(default=3600, ge=1)
+    token_ttl_seconds: int = Field(default=3600, ge=1)
+    search_ttl_seconds: int = Field(default=300, ge=1)
+    judge_ttl_seconds: int = Field(default=3600, ge=1)
+    llama_prompt_cache: bool = True
+    llama_prompt_cache_with_lora: bool = False
+    llama_cache_ram_mb: int = Field(default=8192, ge=0)
+
+
+class ReasoningSettings(BaseModel):
+    roles: dict[str, dict[str, Any]]
+
+    @model_validator(mode="after")
+    def validate_role_policies(self) -> "ReasoningSettings":
+        expected_modes = {
+            "guard-e2b": "none",
+            "guard-e4b": "none",
+            "orchestrator": "field",
+            "coder": "field",
+            "analyst": "explicit_assumptions",
+            "writer": "none",
+            "search": "none",
+            "judge": "field",
+        }
+        for role, mode in expected_modes.items():
+            policy = self.roles.get(role, {})
+            if policy.get("mode") != mode:
+                raise ValueError(f"reasoning policy for {role} must use mode {mode}")
+        limits = {
+            "guard-e2b": ("max_tokens", 8),
+            "guard-e4b": ("max_tokens", 8),
+            "orchestrator": ("max_chars", 500),
+            "coder": ("max_tokens", 300),
+            "judge": ("max_tokens", 200),
+        }
+        for role, (field, maximum) in limits.items():
+            value = self.roles[role].get(field)
+            if not isinstance(value, int) or not 1 <= value <= maximum:
+                raise ValueError(f"reasoning policy for {role} must set {field} to 1..{maximum}")
+        expected_fields = {"orchestrator": "reason", "coder": "approach", "judge": "rationale"}
+        for role, field in expected_fields.items():
+            if self.roles[role].get("field") != field:
+                raise ValueError(f"reasoning policy for {role} must use field {field}")
+        if self.roles["coder"].get("before") != "code":
+            raise ValueError("coder approach must precede code")
+        if not self.roles["orchestrator"].get("before_action"):
+            raise ValueError("orchestrator reason must precede action")
+        if not self.roles["judge"].get("before_scores"):
+            raise ValueError("judge rationale must precede scores")
+        return self
+
+
 def _load_yaml(path: str) -> dict[str, Any]:
     with open(path, encoding="utf-8") as stream:
         value = yaml.safe_load(stream)
@@ -65,8 +123,49 @@ def create_app() -> FastAPI:
     budgets = _load_yaml(os.path.join(root, "budgets.yaml"))
     pools = _load_yaml(os.path.join(root, "pools.yaml"))
     guard_config = _load_yaml(os.path.join(root, "guard.yaml"))
+    cache_settings = CacheSettings.model_validate(_load_yaml(os.path.join(root, "cache.yaml")))
+    reasoning_settings = ReasoningSettings.model_validate(
+        _load_yaml(os.path.join(root, "reasoning.yaml"))
+    )
+    required_roles = {
+        "guard-e2b",
+        "guard-e4b",
+        "orchestrator",
+        "coder",
+        "analyst",
+        "writer",
+        "search",
+        "judge",
+    }
+    if set(reasoning_settings.roles) != required_roles:
+        raise ValueError("reasoning.yaml must define exactly the supported model roles")
+    cache_enabled = cache_settings.enabled
+    cache_capacity = cache_settings.max_entries
+    caches: dict[str, TTLCache | None] = {
+        "guard": TTLCache(cache_settings.guard_ttl_seconds, cache_capacity),
+        "token": TTLCache(cache_settings.token_ttl_seconds, cache_capacity),
+        "search": TTLCache(cache_settings.search_ttl_seconds, cache_capacity),
+        "judge": TTLCache(cache_settings.judge_ttl_seconds, cache_capacity),
+    }
+    manifest_path = os.environ.get("WARDLINE_MODELS_LOCK", "models.lock.yaml")
+    try:
+        with open(manifest_path, "rb") as manifest_stream:
+            manifest_version = hashlib.sha256(manifest_stream.read()).hexdigest()
+    except OSError:
+        manifest_version = "manifest-unavailable"
+    rules_version = hashlib.sha256(
+        (json.dumps(guard_config, sort_keys=True) + manifest_version).encode("utf-8")
+    ).hexdigest()
+    if not cache_enabled:
+        for name in caches:
+            caches[name] = None
     base_urls = {name: os.environ.get(env, "") for name, env in pools.get("servers", {}).items()}
-    llm = LlamaCppClient(base_urls, pools.get("lora_ids", {}))
+    llm = LlamaCppClient(
+        base_urls,
+        pools.get("lora_ids", {}),
+        cache_prompt=cache_settings.llama_prompt_cache and cache_enabled,
+        cache_prompt_with_lora=cache_settings.llama_prompt_cache_with_lora and cache_enabled,
+    )
     llm.configure_admission(budgets.get("pool_slots", 1), budgets.get("pool_queue_depth", 4))
     store = SQLiteStore(os.environ.get("WARDLINE_DB", "var/wardline.sqlite3"))
     router = RoleRouter(pools.get("models", {}))
@@ -75,8 +174,16 @@ def create_app() -> FastAPI:
         GuardSizeRouter(**guard_config.get("size_router", {})),
         pools.get("models", {}),
         float(guard_config.get("timeout_seconds", 0.5)),
+        caches["guard"],
+        rules_version,
+        min(
+            int(reasoning_settings.roles["guard-e2b"].get("max_tokens", 8)),
+            int(reasoning_settings.roles["guard-e4b"].get("max_tokens", 8)),
+        ),
+        caches["token"],
+        manifest_version,
     )
-    service = GatewayService(llm, guard, store, router, budgets)
+    service = GatewayService(llm, guard, store, router, budgets, caches["token"], manifest_version)
     rag = LuminusRAGClient(os.environ.get("WARDLINE_LUMINUSRAG_URL", ""))
     tools_config = _load_yaml(os.path.join(root, "tools.yaml")).get("tools", {})
     tool_agents: dict[str, Tool] = {
@@ -85,6 +192,7 @@ def create_app() -> FastAPI:
             "coder",
             CodeResult,
             "Produce code as a draft only. Never claim it was executed. Follow stated constraints.",
+            int(reasoning_settings.roles["coder"].get("max_tokens", 300)),
         ),
         "analyze_requirements": StructuredAgent(
             service,
@@ -99,7 +207,12 @@ def create_app() -> FastAPI:
             WritingResult,
             "Write the requested draft. Do not send messages or perform external actions.",
         ),
-        "search": SearchAgent(service, rag),
+        "search": SearchAgent(
+            service,
+            rag,
+            caches["search"],
+            os.environ.get("WARDLINE_RAG_CORPUS_VERSION", "1") + ":" + manifest_version,
+        ),
     }
     registry = ToolRegistry(
         tool_agents,
@@ -120,8 +233,12 @@ def create_app() -> FastAPI:
             store,
             max_steps=int(orchestrator_config.get("max_steps", 8)),
             max_retries=int(orchestrator_config.get("max_tool_retries", 1)),
+            reason_max_chars=int(reasoning_settings.roles["orchestrator"].get("max_chars", 500)),
         )
     )
+    rubric_version = hashlib.sha256(
+        json.dumps(_load_yaml(os.path.join(root, "rubrics.yaml")), sort_keys=True).encode("utf-8")
+    ).hexdigest()
     api_key = os.environ.pop("WARDLINE_API_KEY", "")
     if not api_key:
         raise RuntimeError("WARDLINE_API_KEY must be configured before Wardline starts")
@@ -156,6 +273,14 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Wardline Gateway", version="0.1.0", lifespan=lifespan)
     app.state.gateway = service
     app.state.store = store
+    app.state.caches = caches
+    app.state.judge_runner = JudgeRunner(
+        service,
+        caches["judge"],
+        rubric_version,
+        manifest_version,
+        int(reasoning_settings.roles["judge"].get("max_tokens", 200)),
+    )
     metric_requests = 0
     metric_seconds = 0.0
     metric_statuses: dict[int, int] = {}
@@ -190,6 +315,18 @@ def create_app() -> FastAPI:
             f'wardline_http_responses_total{{status="{code}"}} {count}'
             for code, count in sorted(metric_statuses.items())
         )
+        for name, cache in caches.items():
+            if cache is not None:
+                stats = cache.stats
+                rows.extend(
+                    [
+                        f'wardline_cache_hits_total{{cache="{name}"}} {stats.hits}',
+                        f'wardline_cache_misses_total{{cache="{name}"}} {stats.misses}',
+                        f'wardline_cache_evictions_total{{cache="{name}"}} {stats.evictions}',
+                    ]
+                )
+                if name == "token":
+                    rows.append(f"wardline_tokens_saved_total {stats.tokens_saved}")
         return "\n".join(rows) + "\n"
 
     @app.get("/healthz")

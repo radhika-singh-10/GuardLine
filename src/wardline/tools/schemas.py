@@ -11,14 +11,15 @@ class StrictModel(BaseModel):
 
 
 class PlanStep(StrictModel):
+    reason: str = Field(default="", max_length=500)
     action: Literal["call_tool", "ask_user", "final_answer"]
     tool: str | None = None
     arguments: dict[str, Any] = Field(default_factory=dict)
     message: str = ""
-    reason: str = Field(default="", max_length=500)
 
 
 class CodeResult(StrictModel):
+    approach: str = Field(min_length=1, max_length=1600)
     language: str = Field(min_length=1, max_length=40)
     code: str = Field(min_length=1, max_length=30_000)
     explanation: str = Field(max_length=8_000)

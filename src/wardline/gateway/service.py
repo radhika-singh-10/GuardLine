@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Sequence
 from typing import cast
 
+from wardline.cache import TTLCache
 from wardline.core.errors import BudgetExceeded, IdempotencyConflict, PolicyBlocked, RateLimited
 from wardline.core.models import Action, Completion, Message, RunContext
 from wardline.core.ports import AgentLoop, Guard, LLMClient, RunStore
@@ -24,9 +25,13 @@ class GatewayService:
         store: RunStore,
         router: RoleRouter,
         limits: dict[str, int],
+        token_cache: TTLCache | None = None,
+        token_cache_version: str | None = None,
     ) -> None:
         self._llm, self._guard, self._store, self._router = llm, guard, store, router
         self._limits = limits
+        self._token_cache = token_cache
+        self._token_cache_version = token_cache_version or "unspecified"
         self._orchestrator: AgentLoop | None = None
         self._rules = StageOneRules(limits.get("max_input_chars", 24000))
         capacity = limits.get("rate_limit_capacity", 60)
@@ -131,6 +136,10 @@ class GatewayService:
         )
         return Completion(content, model, usage["prompt_tokens"], usage["completion_tokens"])
 
+    async def count_agent_tokens(self, text: str, role: str, context: RunContext) -> int:
+        route = self._router.route(role, 512, self._limits["run_tokens"])
+        return await self._count_tokens(text, route.pool, context)
+
     async def _complete_request(
         self,
         *,
@@ -188,7 +197,7 @@ class GatewayService:
             return result.content, result.model, result.usage
         model = self._router.route(role, max_tokens, self._limits["run_tokens"], response_schema)
         prompt = "\n".join(m.content for m in sanitized_messages)
-        prompt_tokens = await self._llm.count_tokens(prompt, model.pool)
+        prompt_tokens = await self._count_tokens(prompt, model.pool, context)
         reserve = prompt_tokens + model.max_tokens
         if not self._store.reserve(
             run_id,
@@ -203,8 +212,8 @@ class GatewayService:
         try:
             completion = await self._llm.complete(sanitized_messages, model)
             actual_prompt = completion.prompt_tokens or prompt_tokens
-            actual_completion = completion.completion_tokens or await self._llm.count_tokens(
-                completion.content, model.pool
+            actual_completion = completion.completion_tokens or await self._count_tokens(
+                completion.content, model.pool, context
             )
             actual = actual_prompt + actual_completion
             self._store.settle(request_id, actual)
@@ -242,6 +251,11 @@ class GatewayService:
                     "adapter": model.adapter,
                     **usage,
                     "latency_ms": round((time.perf_counter() - started) * 1000),
+                    "cache_n": completion.cache_n,
+                    "token_cache_hits": (self._token_cache.stats.hits if self._token_cache else 0),
+                    "tokens_saved": (
+                        self._token_cache.stats.tokens_saved if self._token_cache else 0
+                    ),
                 },
             )
             return output.text, completion.model, usage
@@ -281,6 +295,20 @@ class GatewayService:
         if verdict.action is Action.BLOCK:
             raise PolicyBlocked(verdict.policy_code or "untrusted_content_blocked")
         return clean
+
+    async def _count_tokens(self, text: str, model: str, context: RunContext) -> int:
+        cache = self._token_cache
+        key = None
+        if cache and not context.metadata.get("cache_disabled"):
+            normalized_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            key = cache.key(context.user_id, model, self._token_cache_version, normalized_hash)
+            cached = cache.get(key)
+            if isinstance(cached, int):
+                return cached
+        count = await self._llm.count_tokens(text, model)
+        if key and cache:
+            cache.set(key, count)
+        return count
 
     @staticmethod
     def _replace_pii(text: str) -> str:

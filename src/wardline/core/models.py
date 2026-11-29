@@ -47,6 +47,7 @@ class Completion:
     prompt_tokens: int
     completion_tokens: int
     finish_reason: str = "stop"
+    cache_n: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +58,7 @@ class Route:
     max_tokens: int
     timeout_seconds: float
     json_schema: dict[str, Any] | None = None
+    cache_prompt: bool = True
 
 
 @dataclass(frozen=True, slots=True)

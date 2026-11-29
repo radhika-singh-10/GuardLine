@@ -39,6 +39,7 @@ class AgentModel(Protocol):
         response_schema: dict[str, Any],
         context: RunContext,
     ) -> Completion: ...
+    async def count_agent_tokens(self, text: str, role: str, context: RunContext) -> int: ...
 
 
 class ToolInvoker(Protocol):

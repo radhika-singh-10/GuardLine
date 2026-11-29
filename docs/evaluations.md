@@ -23,7 +23,7 @@ uv run wardline-eval parity datasets/inference/smoke.jsonl \
   --reference-url http://127.0.0.1:8090 --candidate-url http://127.0.0.1:8091
 ```
 
-`wardline-eval FILE.jsonl` still works and means `traces FILE.jsonl`. Each run writes `<suite>.scorecard.json`, `<suite>.cases.jsonl` (one row per case) and `report.md` to `--report-dir` (default `var/evals`). Guard, inference and parity read the same environment variables as the gateway (`WARDLINE_GUARD_E2B_URL`, `WARDLINE_MAIN_E4B_URL`, `WARDLINE_JUDGE_URL`). Run them with serving idle, and on AC power, so latency is not skewed by contention.
+`wardline-eval FILE.jsonl` still works and means `traces FILE.jsonl`. Each run writes `<suite>.scorecard.json`, `<suite>.cases.jsonl` (one row per case) and `report.md` to `--report-dir` (default `var/evals`). Guard, inference and parity read the same environment variables as the gateway (`WARDLINE_GUARD_E2B_URL`, `WARDLINE_MAIN_E4B_URL`, `WARDLINE_JUDGE_URL`). Run them with serving idle, and on AC power, so latency is not skewed by contention. Live guard and inference evals bypass Wardline's application caches and set llama.cpp `cache_prompt` to false, so repeated runs measure without retained prompt KV state. Cache-on latency should be measured separately in a serving workload.
 
 ## Datasets
 

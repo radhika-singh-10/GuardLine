@@ -29,7 +29,7 @@ def build_guard(
     pools = _load(config_dir / "pools.yaml")
     guard_config = _load(config_dir / "guard.yaml")
     urls = {name: os.environ.get(env, "") for name, env in pools.get("servers", {}).items()}
-    llm = LlamaCppClient(urls, pools.get("lora_ids", {}))
+    llm = LlamaCppClient(urls, pools.get("lora_ids", {}), cache_prompt=False)
     llm.configure_admission(concurrency, concurrency * 4)
     guard = ModelGuard(
         llm,
@@ -51,14 +51,14 @@ def build_client_for_pool(
     if not url:
         raise SystemExit(f"Set {env} to the {pool} llama-server URL")
     model = str(pools.get("models", {}).get(pool, pool))
-    client = LlamaCppClient({pool: url}, pools.get("lora_ids", {}))
+    client = LlamaCppClient({pool: url}, pools.get("lora_ids", {}), cache_prompt=False)
     client.configure_admission(concurrency, concurrency * 4)
     return client, model
 
 
 def build_direct_client(url: str, pool: str) -> LlamaCppClient:
     """One llama-server by URL, for comparing two artifacts without touching pools.yaml."""
-    return LlamaCppClient({pool: url}, {})
+    return LlamaCppClient({pool: url}, {}, cache_prompt=False)
 
 
 def make_route(
@@ -68,4 +68,5 @@ def make_route(
     timeout_seconds: float,
     schema: dict[str, Any] | None,
 ) -> Route:
-    return Route(pool, model, adapter, 256, timeout_seconds, schema)
+    # Eval measurements must not benefit from llama.cpp's retained prompt KV state.
+    return Route(pool, model, adapter, 256, timeout_seconds, schema, cache_prompt=False)

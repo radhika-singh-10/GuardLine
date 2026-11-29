@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+enabled: true
+max_entries: 2048
+guard_ttl_seconds: 3600
+token_ttl_seconds: 3600
+search_ttl_seconds: 300
+judge_ttl_seconds: 3600
+llama_prompt_cache: true
+llama_prompt_cache_with_lora: false
+llama_cache_ram_mb: 8192
